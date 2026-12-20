@@ -38,6 +38,13 @@ local H = {}
 
 local function now() return core.game.getTime() end
 
+-- While the player is deciding what to do, the game stops ticking until a key
+-- or mouse event arrives. Ask for the next tick before handing control back.
+local function next_tick()
+	core.game.requestNextTick()
+	coroutine.yield()
+end
+
 local function first_line(text)
 	text = tostring(text or "")
 	return (text:match("^[^\n]*") or text)
@@ -72,7 +79,7 @@ local function new_context(id, started)
 	function t.wait_ms(ms)
 		local stop = now() + (ms or 0)
 		repeat
-			coroutine.yield()
+			next_tick()
 			over_time()
 		until now() >= stop
 	end
@@ -80,7 +87,7 @@ local function new_context(id, started)
 	local function wait_for_player_turn()
 		local p = game.player
 		while not (game.paused and p:enoughEnergy()) do
-			coroutine.yield()
+			next_tick()
 			over_time()
 		end
 	end
@@ -92,7 +99,7 @@ local function new_context(id, started)
 			local turn = game.turn
 			p:useEnergy()
 			repeat
-				coroutine.yield()
+				next_tick()
 				over_time()
 			until game.turn > turn and game.paused and p:enoughEnergy()
 		end
@@ -208,6 +215,7 @@ function H.start(ids)
 			print(tostring(err))
 		end
 	end))
+	core.game.requestNextTick()
 end
 
 return H
