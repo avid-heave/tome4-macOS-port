@@ -183,7 +183,7 @@ with zipfile.ZipFile(addons / "tome-native-floor-check.teaa", "w", zipfile.ZIP_D
         archive.write(CHECKS_DIR / "harness.lua", "data/harness.lua")
         archive.writestr("data/checks-list.lua", "return {" + ", ".join(json.dumps(name) for name in check_ids) + "}\n")
         for name in check_ids:
-            archive.write(CHECKS_DIR / "checks" / f"{name}.lua", f"data/checks/{name}.lua")
+            archive.write(CHECKS_DIR / "checks" / f"{name}.lua", f"data/check-{name}.lua")
 logs = LOGS
 system_log = Path("/tmp/te4_log.txt")
 old_stat = system_log.stat() if system_log.exists() else None

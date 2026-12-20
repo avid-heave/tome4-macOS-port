@@ -171,7 +171,7 @@ local function run_all(ids)
 	for _, id in ipairs(ids) do
 		print("[GAME CHECK] start "..id)
 		local started = now()
-		local loaded, load_error = loadfile(DATA.."checks/"..id..".lua")
+		local loaded, load_error = loadfile(DATA.."check-"..id..".lua")
 		local ok, err
 		if not loaded then
 			ok, err = false, load_error
