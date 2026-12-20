@@ -96,7 +96,7 @@ step_source() {
   if [ -f "$archive" ]; then label="Checking the ToME $version source"
   else label="Downloading the ToME $version source"; fi
   ui_run "$label" "$LOGS/mac-source.log" "$PY" scripts/fetch-source.py
-  ui_info "official archive, fingerprint matches ${UI_DOT} $archive"
+  ui_info "official archive, fingerprint matches ${UI_DOT} ${archive#"$ROOT/"}"
   ui_run "Applying the porting patch" "$LOGS/mac-patch.log" "$PY" scripts/patch-native.py
   files="$({ grep -c '^+++ ' patches/native-arm64.patch || true; })"
   ui_info "$files files patched, 2 Lua helpers added"
@@ -144,7 +144,8 @@ step_app() {
   done
   [ -z "$missing" ] || fail "The app is missing files the game needs to start:" $missing
   size="$(du -sh "$APP" | cut -f1 | tr -d ' ')"
-  libs="$(find "$APP/Contents/Frameworks" -name '*.dylib' 2>/dev/null | wc -l | tr -d ' ')"
+  libs="$("$PY" -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["runtime_libraries"]))' \
+    "$res/runtime-libraries.json" 2>/dev/null || echo '?')"
   ui_info "$size ${UI_DOT} $libs bundled libraries ${UI_DOT} signed ad hoc"
 }
 
