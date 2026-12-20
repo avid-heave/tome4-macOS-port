@@ -38,10 +38,11 @@ local H = {}
 
 local function now() return core.game.getTime() end
 
--- While the player is deciding what to do, the game stops ticking until a key
--- or mouse event arrives. Ask for the next tick before handing control back.
+-- While the player is deciding what to do, the game normally stops ticking
+-- until a key or mouse event arrives. While checks run, the runner switches the
+-- engine to timed ticks (TICKS_PER_SECOND), so a waiting check always resumes.
+local TICKS_PER_SECOND = 100
 local function next_tick()
-	core.game.requestNextTick()
 	coroutine.yield()
 end
 
@@ -210,12 +211,13 @@ function H.start(ids)
 	print("[GAME CHECKS] starting total="..#ids)
 	game:registerCoroutine("native-game-checks", coroutine.create(function()
 		local ok, err = xpcall(function() run_all(ids) end, debug.traceback)
+		core.game.setRealtime(0)
 		if not ok then
 			print("[GAME CHECKS] runner error :: "..first_line(err))
 			print(tostring(err))
 		end
 	end))
-	core.game.requestNextTick()
+	core.game.setRealtime(TICKS_PER_SECOND)
 end
 
 return H
