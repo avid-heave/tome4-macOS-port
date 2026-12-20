@@ -1,6 +1,6 @@
 # Instructions for Claude in this repository
 
-This repository is the owner's native Apple silicon build of Tales of Maj'Eyal (ToME) 1.7.6. It started from a copy of a community port, taken at commit f7b841b after two audits. The owner designs; Claude builds. Start each session by reading the newest handoff document in the owner's claude.ai Project "TOME macOS port" (named `tome-macos-port-handoff-vN.md`).
+This repository is the owner's native Apple silicon build of Tales of Maj'Eyal (ToME) 1.7.6. It started from a copy of a community port, taken at commit f7b841b after two audits. The owner designs; Claude builds. Start each session by reading the newest handoff document in the owner's claude.ai Project "TOME macOS port" (named `tome-macos-port-handoff-<session>.<revision>.md`, e.g. `tome-macos-port-handoff-1.0.md`: the first number is the session, the second counts corrections within it).
 
 ## Standing rule: no activity toward other people's projects
 
