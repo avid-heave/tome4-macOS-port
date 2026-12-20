@@ -22,6 +22,11 @@ return {
 
 The helpers are listed at the top of `harness.lua`. Checks run one after another on the same character, so each check leaves the game as it found it. Spawned actors are removed automatically.
 
+Things already on the floor when checks start:
+- Norgan, the dwarf ally from the start of the game, stands nearby and attacks hostile monsters, including a spawned dummy. A check that counts damage or watches the log should allow for his attacks.
+- The orc "NativeTargetDummy" from the built-in targeting test (`--talents`) is still standing next to the player.
+- While checks run, the engine ticks on a timer (100 times a second) instead of waiting for key presses. Normal play is restored afterwards.
+
 A visual feature gets a screenshot. Claude looks at it before the batch goes to the owner.
 
 ## Running
