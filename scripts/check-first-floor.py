@@ -16,14 +16,31 @@ parser.add_argument("--layout", choices=APPS, default="bundled")
 parser.add_argument("--seconds", type=int, default=120, help="Maximum test runtime")
 parser.add_argument("--talents", action="store_true", help="Also cancel and complete real Shield Pummel targeting")
 parser.add_argument("--require-dlcs", action="store_true", help="Also require all three paid DLCs to load")
+parser.add_argument("--checks", action="store_true",
+                    help="Also run every game check in tests/game/checks once the first floor is ready")
+parser.add_argument("--only", action="append", default=[], metavar="CHECK",
+                    help="With --checks, run only this check (file name without .lua); repeatable")
 args = parser.parse_args()
+if args.only and not args.checks:
+    parser.error("--only needs --checks")
+CHECKS_DIR = ROOT / "tests/game"
+check_ids = []
+if args.checks:
+    check_ids = sorted(path.stem for path in (CHECKS_DIR / "checks").glob("*.lua"))
+    if args.only:
+        missing = sorted(set(args.only) - set(check_ids))
+        if missing:
+            parser.error("no such check: " + ", ".join(missing))
+        check_ids = [name for name in check_ids if name in args.only]
+    if not check_ids:
+        parser.error("no game checks found in " + str(CHECKS_DIR / "checks"))
 APP = APPS[args.layout]
 RESOURCES = game_resources(APP)
 dlc_names = {"ashes-urhrok": "ashes-urhrok.teaac", "orcs": "orcs.teaac", "cults": "cults.teaac"}
 expected_dlcs = [name for name, archive in dlc_names.items()
                  if args.require_dlcs or (RESOURCES / "game/dlcs" / archive).is_file()]
 stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-log_prefix = ("luajit-gameplay" if args.talents else "luajit-first-floor") + f"-{args.layout}"
+log_prefix = ("game-checks" if args.checks else "luajit-gameplay" if args.talents else "luajit-first-floor") + f"-{args.layout}"
 home = ROOT / "build" / f"runtime-floor-{stamp}"
 user = home / "Library/Application Support/T-Engine/4.0"
 settings = user / "settings"
@@ -41,7 +58,7 @@ weight=1000
 author={"Local build verification"}
 description="Disposable automated character creation and first-floor check."
 superload=true
-'''
+''' + ("data=true\n" if args.checks else "")
 birther = r'''
 local _M=loadPrevious(...)
 local registered=_M.on_register
@@ -81,6 +98,7 @@ function _M:on_register(...)
    print("[NATIVE FLOOR CHECK] waiting_ticks=0")
    __NATIVE_TALENT_CHECK__
    print("[NATIVE FLOOR CHECK] ready zone="..game.zone.short_name.." floor="..game.level.level.." waiting_ticks="..ticks)
+   __NATIVE_GAME_CHECKS__
   ]=]
   print("[NATIVE FLOOR CHECK] creating dwarf Bulwark")
   self:atEnd("created")
@@ -141,6 +159,11 @@ talent_check = r'''
    print("[NATIVE TALENT CHECK] selected=shield-pummel attacks=2 cooldown=true")
 '''
 birther = birther.replace("__NATIVE_TALENT_CHECK__", talent_check if args.talents else "")
+game_checks = r'''
+   local harness=assert(loadfile("/data-native-floor-check/harness.lua"))()
+   harness.start(assert(loadfile("/data-native-floor-check/checks-list.lua"))())
+'''
+birther = birther.replace("__NATIVE_GAME_CHECKS__", game_checks if args.checks else "")
 game = r'''
 local _M=loadPrevious(...)
 local change=_M.changeLevelReal
@@ -156,12 +179,21 @@ with zipfile.ZipFile(addons / "tome-native-floor-check.teaa", "w", zipfile.ZIP_D
     archive.writestr("init.lua", init)
     archive.writestr("superload/mod/dialogs/Birther.lua", birther)
     archive.writestr("superload/mod/class/Game.lua", game)
+    if args.checks:
+        archive.write(CHECKS_DIR / "harness.lua", "data/harness.lua")
+        archive.writestr("data/checks-list.lua", "return {" + ", ".join(json.dumps(name) for name in check_ids) + "}\n")
+        for name in check_ids:
+            archive.write(CHECKS_DIR / "checks" / f"{name}.lua", f"data/checks/{name}.lua")
 logs = LOGS
 system_log = Path("/tmp/te4_log.txt")
 old_stat = system_log.stat() if system_log.exists() else None
 command = [str(APP / "Contents/MacOS/t-engine"), "--home", str(home),
            "--flush-stdout", "--no-web", "-Mtome", "-n", "-uNativeFloorCheck"]
-print(f"Testing {'first floor and targeting' if args.talents else 'the first floor'} with an isolated profile: {home}", flush=True)
+what = "first floor and targeting" if args.talents else "the first floor"
+if args.checks:
+    what += f" and {len(check_ids)} game check{'s' if len(check_ids) != 1 else ''}"
+print(f"Testing {what} with an isolated profile: {home}", flush=True)
+finished_marker = "[GAME CHECKS] done " if args.checks else "[NATIVE FLOOR CHECK] ready "
 started = time.monotonic()
 with (logs / f"{log_prefix}-stderr.log").open("w") as output:
     process = subprocess.Popen(command, cwd="/tmp", stdout=output, stderr=subprocess.STDOUT)
@@ -170,7 +202,7 @@ with (logs / f"{log_prefix}-stderr.log").open("w") as output:
         while process.poll() is None and time.monotonic() - started < args.seconds:
             if system_log.exists() and (old_stat is None or system_log.stat().st_mtime_ns != old_stat.st_mtime_ns):
                 current = system_log.read_text(errors="replace")
-                if str(home) in current and "[NATIVE FLOOR CHECK] ready " in current and ready_at is None:
+                if str(home) in current and finished_marker in current and ready_at is None:
                     ready_at = time.monotonic()
                 if "Lua Error:" in current:
                     break
@@ -200,10 +232,30 @@ with (logs / f"{log_prefix}-stderr.log").open("w") as output:
                 "target_cancelled": "[NATIVE TALENT CHECK] cancelled=shield-pummel attacks=0 cooldown=false" in current,
                 "target_selected": "[NATIVE TALENT CHECK] selected=shield-pummel attacks=2 cooldown=true" in current,
             })
+        game_checks = []
+        if args.checks:
+            for name in check_ids:
+                passed = f"[GAME CHECK] pass {name} " in current
+                failure = re.search(rf"^\[GAME CHECK\] fail {re.escape(name)} :: (.*)$", current, re.M)
+                notes = re.findall(rf"^\[GAME CHECK\] note {re.escape(name)} :: (.*)$", current, re.M)
+                pictures = re.findall(rf"^\[GAME CHECK\] screenshot {re.escape(name)} :: (.*)$", current, re.M)
+                kept = []
+                for picture in pictures:
+                    source = Path(picture.strip())
+                    if source.is_file():
+                        (logs / "game-checks").mkdir(exist_ok=True)
+                        target = logs / "game-checks" / source.name
+                        shutil.copyfile(source, target)
+                        kept.append(str(target.relative_to(ROOT)))
+                game_checks.append({"check": name, "passed": passed,
+                                    "error": failure.group(1) if failure else (None if passed else "did not finish"),
+                                    "notes": notes, "screenshots": kept})
+                checks["check:" + name] = passed
+            checks["game_checks_finished"] = "[GAME CHECKS] done " in current
         generation = re.findall(r"\[NATIVE FLOOR CHECK\] generation_ms=(\d+) zone=(\S+)", current)
         report = {"layout": args.layout, "time": stamp, "profile": str(home), "elapsed_seconds": round(time.monotonic()-started, 2),
                   "expected_dlcs": expected_dlcs,
-                  "checks": checks, "generation_times_ms": [{"zone": zone, "ms": int(ms)} for ms, zone in generation],
+                  "checks": checks, **({"game_checks": game_checks} if args.checks else {}), "generation_times_ms": [{"zone": zone, "ms": int(ms)} for ms, zone in generation],
                   "passed": all(checks.values())}
     finally:
         if process.poll() is None:

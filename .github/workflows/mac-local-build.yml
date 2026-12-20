@@ -2,7 +2,8 @@ name: Local Mac build (double-click file)
 
 # Runs the owner's double-click build on a GitHub Mac, the way it runs on
 # their Mac: once in a terminal (colour, progress bar), once with plain
-# output (as in a CI log), then checks the disk image and build number.
+# output (as in a CI log), then checks the disk image and build number,
+# then plays the built game automatically (see tests/game/README.md).
 # The terminal capture is printed into the job log as base64 between
 # "=== TTY" and "=== END" lines, so it can be rendered later.
 
@@ -51,8 +52,40 @@ jobs:
           test "$build" = "$version"
           test ! -e "dist/Tales of Maj'Eyal/T-Engine.app"  # single app only
 
+      # Starts the app that was just built, creates a character, enters the
+      # first floor, tests skill targeting, then runs every check in
+      # tests/game/checks. Each check reports pass or fail on its own.
+      - name: Play the game automatically
+        env:
+          ALSOFT_DRIVERS: 'null'
+        run: /usr/bin/python3 scripts/check-first-floor.py --talents --checks --seconds 300
+
+      # Screenshots taken by game checks, shrunk to JPEG and printed into the
+      # job log as base64 between "=== SCREENSHOT <name>" and "=== END" lines.
+      - name: Print game-check screenshots
+        if: always()
+        run: |
+          shopt -s nullglob
+          for f in logs/game-checks/*.png; do
+            /usr/bin/sips -s format jpeg -s formatOptions 70 -Z 1280 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "=== SCREENSHOT $(basename "${f%.png}")"; base64 -i "${f%.png}.jpg"; echo "=== END"
+          done
+
+      - name: Save game-check results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: game-checks
+          path: |
+            logs/game-checks-*
+            logs/game-checks/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Show the step logs after a failure
         if: failure()
         run: |
+          shopt -s nullglob
           for f in logs/mac-*.log; do echo "=== $f"; tail -40 "$f"; done
+          for f in logs/game-checks-*.log; do echo "=== $f"; { grep -E "GAME CHECK|NATIVE|Lua Error|COROUTINE" "$f" || true; } | tail -80; done
           [ ! -f tty-fresh.txt ] || { echo "=== TTY fresh"; base64 -i tty-fresh.txt; echo "=== END"; }

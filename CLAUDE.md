@@ -25,6 +25,7 @@ Toward either one: no pull requests, issues, stars, forks, pushes, forum posts, 
 - Don't ask whether they've tested on their Mac. They report findings unprompted.
 - Say plainly what has and hasn't run on a real Mac. Tested in Claude's workspace, or only on GitHub's Mac machines, is not tested on the owner's Mac.
 - Batch changes into one build. The owner says when a batch goes out; a fix for something that stops them playing ships at once.
+- Test as fully as possible before a batch reaches the owner; their play-testing is not how bugs get found. Every gameplay or interface change gets a game check in `tests/game/checks` (see `tests/game/README.md`), with a screenshot for anything visual that Claude looks at. When a batch goes out, say what was checked and what is left for the owner to judge.
 - Raise the build number in `macos/VERSION` (`1.7.6-mac.N`) by hand, in the same commit as a change meant for the owner to play, and tell them the number.
 
 ## Build conventions
