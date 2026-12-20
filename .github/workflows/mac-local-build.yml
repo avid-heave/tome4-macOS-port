@@ -1,0 +1,58 @@
+name: Local Mac build (double-click file)
+
+# Runs the owner's double-click build on a GitHub Mac, the way it runs on
+# their Mac: once in a terminal (colour, progress bar), once with plain
+# output (as in a CI log), then checks the disk image and build number.
+# The terminal capture is printed into the job log as base64 between
+# "=== TTY" and "=== END" lines, so it can be rendered later.
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-mac-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      TOME_NO_UPDATE: '1'
+      TOME_NO_OPEN: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Fresh build in a terminal
+        run: |
+          script -q tty-fresh.txt env TERM=xterm-256color LANG=en_US.UTF-8 COLUMNS=100 \
+            ./build-mac-app.command < /dev/null
+          echo "=== TTY fresh"; base64 -i tty-fresh.txt; echo "=== END"
+
+      - name: Rebuild with plain output
+        run: ./build-mac-app.command
+
+      - name: Check the disk image and build number
+        run: |
+          version="$(tr -d ' \n' < macos/VERSION)"
+          dmg="dist/Tales-of-MajEyal-$version-arm64.dmg"
+          test -s "$dmg"
+          /usr/bin/hdiutil verify "$dmg"
+          build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "dist/Tales of Maj'Eyal.app/Contents/Info.plist")"
+          echo "App build field: $build"
+          test "$build" = "$version"
+          test ! -e "dist/Tales of Maj'Eyal/T-Engine.app"  # single app only
+
+      - name: Show the step logs after a failure
+        if: failure()
+        run: |
+          for f in logs/mac-*.log; do echo "=== $f"; tail -40 "$f"; done
+          [ ! -f tty-fresh.txt ] || { echo "=== TTY fresh"; base64 -i tty-fresh.txt; echo "=== END"; }

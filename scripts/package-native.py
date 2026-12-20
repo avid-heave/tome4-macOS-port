@@ -13,6 +13,8 @@ from project import APP, PROJECT, ROOT, SOURCE, VERSION
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--without-dlcs", action="store_true", help="Exclude local DLCs for public builds")
 parser.add_argument("--build-version", default="4", help="macOS bundle build number (default: 4)")
+parser.add_argument("--bundled-only", action="store_true",
+                    help="Make only the self-contained app, not the split layout")
 args = parser.parse_args()
 CONTENTS = APP / "Contents"
 RESOURCES = CONTENTS / "Resources"
@@ -66,4 +68,5 @@ subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbos
 APP.touch()
 print(APP)
 
-subprocess.run([sys.executable, str(ROOT / "scripts/package-split.py")], check=True)
+if not args.bundled_only:
+    subprocess.run([sys.executable, str(ROOT / "scripts/package-split.py")], check=True)
